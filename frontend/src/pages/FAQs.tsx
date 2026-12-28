@@ -138,7 +138,7 @@ const FAQs = () => {
               onClick={() => setSelectedCategory(cat)}
               className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
                 selectedCategory === cat
-                  ? "bg-primary text-primary-foreground shadow-xs"
+                  ? "bg-primary text-primary-foreground shadow-sm"
                   : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >
@@ -148,7 +148,7 @@ const FAQs = () => {
         </div>
 
         {/* FAQs Accordion */}
-        <div className="rounded-xl border border-border/70 bg-card p-4 sm:p-6 shadow-2xs">
+        <div className="rounded-xl border border-border/70 bg-card p-4 sm:p-6 shadow-sm">
           <Accordion type="single" collapsible className="w-full">
             {filteredFaqs.map((faq) => (
               <AccordionItem key={faq.id} value={faq.id}>

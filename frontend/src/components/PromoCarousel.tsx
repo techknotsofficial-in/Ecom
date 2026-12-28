@@ -1,7 +1,16 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
-import { ChevronLeft, ChevronRight, ArrowRight, Cpu, Bot, BatteryCharging } from "lucide-react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import {
+  ArrowRight,
+  BatteryCharging,
+  Bot,
+  ChevronLeft,
+  ChevronRight,
+  Cpu,
+  Pause,
+  Play,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import heroBg from "@/assets/hero-bg.jpg";
 
@@ -9,7 +18,6 @@ interface BannerSlide {
   id: string;
   badge: string;
   title: string;
-  highlight: string;
   subtitle: string;
   ctaText: string;
   ctaLink: string;
@@ -22,10 +30,9 @@ interface BannerSlide {
 const slides: BannerSlide[] = [
   {
     id: "hardware",
-    badge: "HARDWARE CATALOG",
-    title: "Next-Gen IoT Hardware &",
-    highlight: "Dev Boards",
-    subtitle: "High-precision microcontrollers, ESP32 boards & sensors for makers and IoT engineers.",
+    badge: "Hardware Catalog",
+    title: "Next-Gen IoT Hardware & Dev Boards",
+    subtitle: "ESP32 boards, microcontrollers, and precision sensors ready for prototyping.",
     ctaText: "Shop Components",
     ctaLink: "/products",
     bgType: "image",
@@ -34,22 +41,20 @@ const slides: BannerSlide[] = [
   },
   {
     id: "robotics",
-    badge: "ROBOTICS & MOTORS",
-    title: "Build Autonomous",
-    highlight: "Robotics Kits",
-    subtitle: "BO gear motors, L298N drivers, chassis kits & sensors for advanced maker projects.",
+    badge: "Robotics & Motors",
+    title: "Build Autonomous Robotics Kits",
+    subtitle: "Gear motors, L298N drivers, chassis kits, and sensors for maker builds.",
     ctaText: "Explore Robotics",
     ctaLink: "/products?category=robotics-kits",
     bgType: "gradient",
-    gradientClass: "from-slate-950 via-indigo-950 to-slate-900",
+    gradientClass: "from-slate-950 via-teal-950 to-slate-900",
     icon: Bot,
   },
   {
     id: "power",
-    badge: "POWER & PROTOTYPING",
-    title: "Reliable Power &",
-    highlight: "Prototyping Essentials",
-    subtitle: "Li-ion TP4056 chargers, solar panels, high-grade breadboards & accessories.",
+    badge: "Power & Prototyping",
+    title: "Reliable Power & Prototyping Essentials",
+    subtitle: "Li-ion chargers, solar panels, breadboards, and bench accessories.",
     ctaText: "Shop Power & Tools",
     ctaLink: "/products?category=power-supply-batteries",
     bgType: "gradient",
@@ -59,9 +64,13 @@ const slides: BannerSlide[] = [
 ];
 
 const PromoCarousel = () => {
+  const prefersReducedMotion = useReducedMotion();
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
+  const [isUserPaused, setIsUserPaused] = useState(false);
+  const [isHoverOrFocusPaused, setIsHoverOrFocusPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
+
+  const isPaused = isUserPaused || isHoverOrFocusPaused || Boolean(prefersReducedMotion);
 
   const nextSlide = useCallback(() => {
     setCurrentIndex((prev) => (prev + 1) % slides.length);
@@ -73,14 +82,13 @@ const PromoCarousel = () => {
 
   useEffect(() => {
     if (isPaused) return;
-    const interval = setInterval(nextSlide, 5000);
+    const interval = setInterval(nextSlide, 5500);
     return () => clearInterval(interval);
   }, [nextSlide, isPaused]);
 
-  // Touch swipe handling for mobile
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.touches[0].clientX;
-    setIsPaused(true);
+    setIsHoverOrFocusPaused(true);
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
@@ -96,84 +104,92 @@ const PromoCarousel = () => {
       }
     }
     touchStartX.current = null;
-    setIsPaused(false);
+    setIsHoverOrFocusPaused(false);
+  };
+
+  const handleBlurCapture = (e: React.FocusEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setIsHoverOrFocusPaused(false);
+    }
   };
 
   const currentSlide = slides[currentIndex];
   const IconComponent = currentSlide.icon;
 
   return (
-    <section className="w-full pt-3 pb-2 sm:py-4">
-      <div className="container px-2 sm:px-4">
+    <section className="w-full py-2.5 sm:py-3">
+      <div className="container px-3 sm:px-4">
         <div
-          className="relative w-full overflow-hidden rounded-xl sm:rounded-2xl border border-border/70 shadow-sm bg-card h-[175px] sm:h-[240px] md:h-[280px] lg:h-[320px] select-none"
-          onMouseEnter={() => setIsPaused(true)}
-          onMouseLeave={() => setIsPaused(false)}
+          role="region"
+          aria-roledescription="carousel"
+          aria-label="Featured Volkitz collections"
+          className="relative w-full overflow-hidden rounded-xl sm:rounded-2xl border border-border/80 bg-slate-950 shadow-sm min-h-[212px] sm:min-h-[248px] md:min-h-[272px] lg:min-h-[300px]"
+          onMouseEnter={() => setIsHoverOrFocusPaused(true)}
+          onMouseLeave={() => setIsHoverOrFocusPaused(false)}
+          onFocusCapture={() => setIsHoverOrFocusPaused(true)}
+          onBlurCapture={handleBlurCapture}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
         >
-          {/* Slides with AnimatePresence */}
+          {/* Slides */}
           <AnimatePresence mode="wait">
             <motion.div
               key={currentSlide.id}
-              initial={{ opacity: 0, x: 20 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, x: 12 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.35 }}
-              className="absolute inset-0 flex flex-col justify-center px-4 sm:px-8 md:px-12"
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: -12 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.3 }}
+              className="absolute inset-0 flex flex-col justify-center px-4 pb-12 pt-5 sm:px-14 sm:py-8 md:px-16"
             >
               {/* Background */}
               {currentSlide.bgType === "image" && currentSlide.bgImage ? (
                 <div className="absolute inset-0 z-0">
                   <img
                     src={currentSlide.bgImage}
-                    alt={currentSlide.title}
+                    alt=""
+                    aria-hidden="true"
                     className="h-full w-full object-cover"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/80 to-slate-950/40" />
+                  <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/80 to-slate-950/45" />
                 </div>
               ) : (
                 <div
                   className={`absolute inset-0 z-0 bg-gradient-to-r ${currentSlide.gradientClass}`}
-                >
-                  <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-primary/15 via-transparent to-transparent" />
-                </div>
+                />
               )}
 
-              {/* Decorative Tech Icon in corner */}
-              <div className="absolute right-4 sm:right-10 top-1/2 -translate-y-1/2 opacity-10 sm:opacity-20 pointer-events-none text-white">
-                <IconComponent className="h-28 w-28 sm:h-48 sm:w-48" />
+              {/* Subtle Decorative Icon */}
+              <div
+                aria-hidden="true"
+                className="absolute right-4 sm:right-12 top-1/2 -translate-y-1/2 opacity-[0.08] sm:opacity-15 pointer-events-none text-primary-light"
+              >
+                <IconComponent className="h-28 w-28 sm:h-44 sm:w-44" />
               </div>
 
               {/* Content */}
               <div className="relative z-10 max-w-xl text-white">
-                {/* Badge */}
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-primary/20 border border-primary/30 px-2 sm:px-3 py-0.5 sm:py-1 text-[9px] sm:text-xs font-bold tracking-wider text-primary-light uppercase mb-1.5 sm:mb-2.5 backdrop-blur-xs">
-                  <IconComponent className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/20 px-2.5 py-0.5 text-[11px] sm:text-xs font-medium text-primary-light mb-2 backdrop-blur-sm">
+                  <IconComponent className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{currentSlide.badge}</span>
                 </div>
 
-                {/* Title */}
-                <h2 className="font-heading text-base sm:text-2xl md:text-3xl lg:text-4xl font-bold leading-tight tracking-tight text-white line-clamp-2">
-                  {currentSlide.title}{" "}
-                  <span className="text-primary-light">{currentSlide.highlight}</span>
+                <h2 className="font-heading text-lg sm:text-2xl lg:text-[2rem] font-bold leading-snug tracking-[-0.015em] text-white">
+                  {currentSlide.title}
                 </h2>
 
-                {/* Subtitle */}
-                <p className="mt-1 sm:mt-2 text-[11px] sm:text-sm text-white/80 line-clamp-1 sm:line-clamp-2 max-w-md">
+                <p className="mt-1.5 text-xs sm:text-sm md:text-base text-white/85 leading-relaxed max-w-md">
                   {currentSlide.subtitle}
                 </p>
 
-                {/* CTA Button */}
-                <div className="mt-2.5 sm:mt-4">
+                <div className="mt-3 sm:mt-4">
                   <Button
                     asChild
                     size="sm"
-                    className="h-7 sm:h-9 px-3 sm:px-4 text-[11px] sm:text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
+                    className="h-10 px-4 text-xs sm:text-sm font-semibold bg-primary text-primary-foreground hover:bg-[hsl(var(--primary-dark))] shadow-sm"
                   >
-                    <Link to={currentSlide.ctaLink} className="inline-flex items-center gap-1">
+                    <Link to={currentSlide.ctaLink} className="inline-flex items-center gap-1.5">
                       <span>{currentSlide.ctaText}</span>
-                      <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   </Button>
                 </div>
@@ -186,35 +202,62 @@ const PromoCarousel = () => {
             type="button"
             onClick={prevSlide}
             aria-label="Previous slide"
-            className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm hover:bg-black/60 transition-colors"
+            className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 h-9 w-9 md:h-10 md:w-10 items-center justify-center rounded-full bg-slate-950/60 text-white border border-white/15 backdrop-blur-sm hover:bg-slate-950/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition-colors"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={nextSlide}
             aria-label="Next slide"
-            className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm hover:bg-black/60 transition-colors"
+            className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 h-9 w-9 md:h-10 md:w-10 items-center justify-center rounded-full bg-slate-950/60 text-white border border-white/15 backdrop-blur-sm hover:bg-slate-950/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition-colors"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
 
-          {/* Pagination Dots */}
-          <div className="absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5">
+          {/* Bottom Controls: Pagination Dots + Pause/Play */}
+          <div className="absolute bottom-0.5 sm:bottom-1.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-0.5">
             {slides.map((slide, idx) => (
               <button
                 key={slide.id}
                 type="button"
                 onClick={() => setCurrentIndex(idx)}
-                aria-label={`Go to slide ${idx + 1}`}
-                className={`transition-all rounded-full ${
-                  idx === currentIndex
-                    ? "w-5 sm:w-6 h-1.5 bg-primary"
-                    : "w-1.5 h-1.5 bg-white/50 hover:bg-white/80"
-                }`}
-              />
+                aria-label={`Go to slide ${idx + 1}: ${slide.title}`}
+                aria-current={idx === currentIndex ? "true" : undefined}
+                className="flex min-h-[40px] min-w-[36px] sm:min-w-[40px] items-center justify-center px-1.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`block h-1.5 rounded-full transition-all ${
+                    idx === currentIndex
+                      ? "w-6 bg-primary-light"
+                      : "w-1.5 bg-white/55 hover:bg-white/85"
+                  }`}
+                />
+              </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setIsUserPaused((prev) => !prev)}
+            disabled={Boolean(prefersReducedMotion)}
+            aria-pressed={isUserPaused}
+            aria-label={
+              prefersReducedMotion
+                ? "Carousel auto-rotation disabled due to reduced motion preference"
+                : isUserPaused
+                  ? "Play hero carousel"
+                  : "Pause hero carousel"
+            }
+            className="absolute bottom-0.5 right-2 sm:bottom-1.5 sm:right-3 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-slate-950/60 text-white border border-white/15 backdrop-blur-sm hover:bg-slate-950/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-60 disabled:cursor-default transition-colors"
+          >
+            {isUserPaused || prefersReducedMotion ? (
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
         </div>
       </div>
     </section>

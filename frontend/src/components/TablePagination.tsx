@@ -14,6 +14,7 @@ interface TablePaginationProps {
   totalPages: number;
   onPageChange: (page: number) => void;
   className?: string;
+  announcePage?: boolean;
 }
 
 export const TablePagination: React.FC<TablePaginationProps> = ({
@@ -21,6 +22,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
   totalPages,
   onPageChange,
   className,
+  announcePage = true,
 }) => {
   if (totalPages <= 1) return null;
 
@@ -46,18 +48,33 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
     return pages;
   };
 
+  const isFirstPage = currentPage <= 1;
+  const isLastPage = currentPage >= totalPages;
+
   return (
     <div className={className || "mt-6 flex items-center justify-center"}>
+      {announcePage && (
+        <span className="sr-only" aria-live="polite">
+          Page {currentPage} of {totalPages}
+        </span>
+      )}
       <Pagination>
         <PaginationContent>
           <PaginationItem>
             <PaginationPrevious
-              href="#"
+              href={isFirstPage ? undefined : "#"}
+              role={isFirstPage ? "link" : undefined}
+              aria-disabled={isFirstPage ? true : undefined}
+              tabIndex={isFirstPage ? -1 : undefined}
               onClick={(e) => {
                 e.preventDefault();
-                if (currentPage > 1) onPageChange(currentPage - 1);
+                if (!isFirstPage) onPageChange(currentPage - 1);
               }}
-              className={currentPage <= 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
+              className={
+                isFirstPage
+                  ? "pointer-events-none opacity-50 cursor-not-allowed"
+                  : "cursor-pointer"
+              }
             />
           </PaginationItem>
 
@@ -83,12 +100,19 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
 
           <PaginationItem>
             <PaginationNext
-              href="#"
+              href={isLastPage ? undefined : "#"}
+              role={isLastPage ? "link" : undefined}
+              aria-disabled={isLastPage ? true : undefined}
+              tabIndex={isLastPage ? -1 : undefined}
               onClick={(e) => {
                 e.preventDefault();
-                if (currentPage < totalPages) onPageChange(currentPage + 1);
+                if (!isLastPage) onPageChange(currentPage + 1);
               }}
-              className={currentPage >= totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"}
+              className={
+                isLastPage
+                  ? "pointer-events-none opacity-50 cursor-not-allowed"
+                  : "cursor-pointer"
+              }
             />
           </PaginationItem>
         </PaginationContent>

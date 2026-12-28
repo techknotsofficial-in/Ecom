@@ -1,5 +1,26 @@
 import type { Config } from "tailwindcss";
 
+const sansFontStack = [
+  '"Inter"',
+  "system-ui",
+  "-apple-system",
+  '"Segoe UI"',
+  "Roboto",
+  '"Helvetica Neue"',
+  "Arial",
+  "sans-serif",
+];
+
+const monoFontStack = [
+  "ui-monospace",
+  "SFMono-Regular",
+  '"SF Mono"',
+  "Menlo",
+  "Consolas",
+  '"Liberation Mono"',
+  "monospace",
+];
+
 export default {
   darkMode: ["class"],
   content: ["./pages/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
@@ -18,9 +39,10 @@ export default {
     },
     extend: {
       fontFamily: {
-        heading: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
-        body: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'monospace'],
+        sans: sansFontStack,
+        heading: sansFontStack,
+        body: sansFontStack,
+        mono: monoFontStack,
       },
       colors: {
         border: "hsl(var(--border))",

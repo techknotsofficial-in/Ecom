@@ -11,14 +11,18 @@ import {
   AlertCircle,
   Zap,
   CheckCircle2,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProductBySlug, useProducts } from "@/hooks/useProducts";
+import { useCategories } from "@/hooks/useCategories";
 import { useCart } from "@/contexts/CartContext";
+import { useToast } from "@/hooks/use-toast";
 import { formatINR } from "@/components/ProductCard";
 import ProductCard from "@/components/ProductCard";
+import { handleProductImageError, PRODUCT_IMAGE_PLACEHOLDER } from "@/lib/imageFallback";
 import { useState, useMemo, useEffect } from "react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -73,9 +77,17 @@ const extractGenuineHighlights = (name: string, desc: string | null, specs: any[
 const ProductDetail = () => {
   const { id: slug } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: product, isLoading } = useProductBySlug(slug || "");
+  const {
+    data: product,
+    isLoading,
+    isError = false,
+    isFetching = false,
+    refetch,
+  } = useProductBySlug(slug || "");
   const { data: allProducts = [] } = useProducts();
+  const { data: categories = [] } = useCategories();
   const { addItem } = useCart();
+  const { toast } = useToast();
   const [qty, setQty] = useState(1);
 
   // Gallery image handling
@@ -87,7 +99,7 @@ const ProductDetail = () => {
         if (img && !list.includes(img)) list.push(img);
       });
     }
-    return list.length > 0 ? list : ["/placeholder.svg"];
+    return list.length > 0 ? list : [PRODUCT_IMAGE_PLACEHOLDER];
   }, [product]);
 
   const [activeImage, setActiveImage] = useState<string>(imageList[0]);
@@ -134,7 +146,7 @@ const ProductDetail = () => {
 
   if (isLoading) {
     return (
-      <main className="py-6 sm:py-8 md:py-12 w-full overflow-x-hidden">
+      <main className="py-6 sm:py-8 md:py-12 w-full overflow-x-clip">
         <div className="container px-3 sm:px-6 max-w-6xl">
           <Skeleton className="h-5 w-32 mb-4 rounded" />
           <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">
@@ -152,11 +164,55 @@ const ProductDetail = () => {
     );
   }
 
-  if (!product) {
+  if (isError) {
+    return (
+      <main className="py-20">
+        <div className="container max-w-md px-4 text-center">
+          <div
+            role="alert"
+            className="rounded-2xl border border-destructive/30 bg-card p-6 sm:p-8 shadow-sm"
+          >
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <AlertCircle className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <h1 className="mb-2 font-heading text-xl sm:text-2xl font-bold text-foreground">
+              Unable to Load Product
+            </h1>
+            <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
+              We couldn't fetch this product right now. Please check your connection and try again.
+            </p>
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+              <Button
+                type="button"
+                onClick={() => void refetch?.()}
+                disabled={isFetching}
+                className="gap-1.5"
+              >
+                <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} aria-hidden="true" />
+                <span>{isFetching ? "Retrying..." : "Retry"}</span>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/products">Back to Products</Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (!product || product.is_active === false) {
     return (
       <main className="py-20 text-center">
         <div className="container px-4">
-          <h1 className="mb-4 font-heading text-2xl font-bold">Product Not Found</h1>
+          <h1 className="mb-2 font-heading text-2xl font-bold">
+            {product?.is_active === false ? "Product Unavailable" : "Product Not Found"}
+          </h1>
+          <p className="mx-auto mb-6 max-w-sm text-sm text-muted-foreground">
+            {product?.is_active === false
+              ? "This product is currently unavailable for purchase."
+              : "The product you're looking for could not be found."}
+          </p>
           <Button asChild>
             <Link to="/products">Back to Products</Link>
           </Button>
@@ -177,23 +233,55 @@ const ProductDetail = () => {
   const rating = product.rating ?? 0;
   const reviews = product.reviews_count ?? 0;
   const isOutOfStock = product.stock <= 0;
+  const isUnavailable = isOutOfStock;
   const isLowStock = product.stock > 0 && product.stock <= 5;
 
+  const notifyStockCap = (quantityAdded: number, resultingQuantity: number) => {
+    toast({
+      title: "Cart quantity limited to available stock",
+      description:
+        quantityAdded === 0
+          ? `Your cart already has the maximum available quantity (${resultingQuantity}).`
+          : `Added ${quantityAdded} more unit${quantityAdded === 1 ? "" : "s"} (${resultingQuantity} total in your cart).`,
+    });
+  };
+
   const handleAddToCart = () => {
-    if (!isOutOfStock) {
-      addItem(product, qty);
+    if (isUnavailable) return;
+    const result = addItem(product, qty);
+    if (result?.reason === "capped") {
+      notifyStockCap(result.quantityAdded, result.resultingQuantity);
+    } else if (result && !result.added && result.reason === "inactive") {
+      toast({
+        title: "Product unavailable",
+        description: "This product is no longer available for purchase.",
+        variant: "destructive",
+      });
     }
   };
 
   const handleBuyNow = () => {
-    if (!isOutOfStock) {
-      addItem(product, qty);
-      navigate("/checkout");
+    if (isUnavailable) return;
+    const result = addItem(product, qty, { openDrawer: false });
+    if (result && !result.added && result.reason !== "capped") {
+      toast({
+        title: "Cannot proceed to checkout",
+        description:
+          result.reason === "inactive"
+            ? "This product is currently unavailable."
+            : "This product is currently out of stock.",
+        variant: "destructive",
+      });
+      return;
     }
+    if (result?.reason === "capped") {
+      notifyStockCap(result.quantityAdded, result.resultingQuantity);
+    }
+    navigate("/checkout");
   };
 
   return (
-    <main className="py-4 sm:py-6 md:py-10 w-full overflow-x-hidden pb-24 md:pb-12">
+    <main className="py-4 sm:py-6 md:py-10 w-full overflow-x-clip pb-24 md:pb-12">
       <div className="container px-3 sm:px-6 max-w-6xl">
         {/* Breadcrumb / Back button */}
         <div className="mb-3 sm:mb-5 flex items-center justify-between">
@@ -215,10 +303,12 @@ const ProductDetail = () => {
             className="flex flex-col gap-2.5 sm:gap-3.5 min-w-0 w-full"
           >
             {/* Main Image Frame with controlled aspect ratio */}
-            <div className="relative h-[230px] sm:h-[280px] md:h-[340px] lg:h-[420px] w-full rounded-xl sm:rounded-2xl border border-border/80 bg-white dark:bg-muted/10 p-3 sm:p-6 flex items-center justify-center overflow-hidden shadow-2xs">
+            <div className="relative h-[230px] sm:h-[280px] md:h-[340px] lg:h-[420px] w-full rounded-xl sm:rounded-2xl border border-border/80 bg-white dark:bg-muted/10 p-3 sm:p-6 flex items-center justify-center overflow-hidden shadow-sm">
               <img
+                key={activeImage}
                 src={activeImage}
                 alt={product.name}
+                onError={handleProductImageError}
                 className={cn(
                   "h-full w-full object-contain transition-all duration-300",
                   isOutOfStock && "opacity-75 grayscale-[20%]"
@@ -228,19 +318,21 @@ const ProductDetail = () => {
               {/* Badges on image */}
               <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 items-start z-10 pointer-events-none">
                 {discount && (
-                  <Badge variant="destructive" className="text-[10px] sm:text-xs font-bold shadow-xs">
+                  <Badge variant="destructive" className="text-[11px] sm:text-xs font-bold shadow-sm">
                     {discount}% OFF
                   </Badge>
                 )}
-                {product.badge && product.badge !== "sale" && (
-                  <Badge className="text-[10px] sm:text-xs font-semibold shadow-xs">
+                {product.badge &&
+                  product.badge !== "sale" &&
+                  product.badge.trim().toLowerCase() !== "none" && (
+                  <Badge className="text-[11px] sm:text-xs font-semibold shadow-sm">
                     {product.badge.charAt(0).toUpperCase() + product.badge.slice(1)}
                   </Badge>
                 )}
               </div>
 
               {isOutOfStock && (
-                <span className="absolute top-2.5 right-2.5 rounded bg-muted/95 border border-border text-muted-foreground px-2 py-0.5 text-[10px] sm:text-xs font-semibold backdrop-blur-xs pointer-events-none">
+                <span className="absolute top-2.5 right-2.5 rounded bg-muted/95 border border-border text-muted-foreground px-2 py-0.5 text-[11px] sm:text-xs font-semibold backdrop-blur-sm pointer-events-none">
                   Out of Stock
                 </span>
               )}
@@ -257,21 +349,26 @@ const ProductDetail = () => {
                     className={cn(
                       "h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-lg border-2 overflow-hidden bg-white dark:bg-muted/10 p-1 transition-all",
                       activeImage === img
-                        ? "border-primary shadow-xs ring-2 ring-primary/20"
+                        ? "border-primary shadow-sm ring-2 ring-primary/20"
                         : "border-border/60 opacity-70 hover:opacity-100"
                     )}
                     aria-label={`View photo ${i + 1}`}
                   >
-                    <img src={img} alt="" className="h-full w-full object-contain" />
+                    <img
+                      src={img}
+                      alt=""
+                      onError={handleProductImageError}
+                      className="h-full w-full object-contain"
+                    />
                   </button>
                 ))}
               </div>
             )}
 
             {/* Desktop Trust Badges below Gallery */}
-            <div className="hidden lg:grid grid-cols-1 gap-2 rounded-xl border border-border/70 bg-card p-3.5 shadow-2xs mt-2">
+            <div className="hidden lg:grid grid-cols-1 gap-2 rounded-xl border border-border/70 bg-card p-3.5 shadow-sm mt-2">
               {[
-                { icon: Truck, text: "Free shipping on orders above ₹999" },
+                { icon: Truck, text: "Free shipping on orders of ₹999 and above" },
                 { icon: Shield, text: "100% genuine components & verified quality" },
                 { icon: RotateCcw, text: "7-day return policy on eligible electronics" },
               ].map(({ icon: Icon, text }) => (
@@ -290,7 +387,7 @@ const ProductDetail = () => {
             className="flex flex-col min-w-0 w-full"
           >
             {/* Title */}
-            <h1 className="font-heading text-lg sm:text-2xl lg:text-3xl font-bold leading-snug text-foreground">
+            <h1 className="font-heading text-lg sm:text-xl lg:text-2xl font-semibold leading-snug tracking-[-0.01em] text-foreground">
               {product.name}
             </h1>
 
@@ -306,7 +403,7 @@ const ProductDetail = () => {
                           key={i}
                           className={`h-3.5 w-3.5 ${
                             i < Math.floor(rating)
-                              ? "fill-accent text-accent"
+                              ? "fill-amber-500 text-amber-500"
                               : "text-muted-foreground/30"
                           }`}
                         />
@@ -332,12 +429,12 @@ const ProductDetail = () => {
                     Out of Stock
                   </span>
                 ) : isLowStock ? (
-                  <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
+                  <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400">
                     <AlertCircle className="h-3.5 w-3.5" />
                     Only {product.stock} units left
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     In Stock ({product.stock} available)
                   </span>
@@ -347,8 +444,8 @@ const ProductDetail = () => {
 
             {/* Price Box */}
             <div className="mt-3.5 rounded-xl bg-muted/30 border border-border/70 p-3 sm:p-4">
-              <div className="flex items-baseline gap-2.5 flex-wrap">
-                <span className="font-heading text-2xl sm:text-3xl lg:text-4xl font-bold text-foreground">
+              <div className="flex items-baseline gap-2.5 flex-wrap tabular-nums">
+                <span className="font-sans text-2xl sm:text-[1.75rem] font-bold text-foreground">
                   {formatINR(product.price)}
                 </span>
                 {product.original_price && product.original_price > product.price && (
@@ -363,14 +460,14 @@ const ProductDetail = () => {
                 )}
               </div>
               <p className="mt-1 text-[11px] sm:text-xs text-muted-foreground">
-                Inclusive of all taxes. Free shipping on orders over ₹999.
+                Inclusive of all taxes. Free shipping on ₹999+ orders.
               </p>
             </div>
 
             {/* Short Description */}
             {product.description && (
               <div className="mt-4">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                <h2 className="text-sm font-semibold text-foreground mb-1">
                   Overview
                 </h2>
                 <p className="text-xs sm:text-sm text-foreground/85 leading-relaxed">
@@ -382,14 +479,14 @@ const ProductDetail = () => {
             {/* Product Highlights (2-3 compact tags from real data) */}
             {productHighlights.length > 0 && (
               <div className="mt-3.5">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                <h2 className="text-sm font-semibold text-foreground mb-1.5">
                   Key Highlights
                 </h2>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {productHighlights.map((hl) => (
                     <span
                       key={hl}
-                      className="inline-flex items-center gap-1 rounded-md bg-primary/10 border border-primary/20 text-primary px-2.5 py-1 text-[11px] font-semibold"
+                      className="inline-flex items-center gap-1 rounded-md bg-primary/10 border border-primary/20 text-[hsl(var(--primary-dark))] px-2.5 py-1 text-[11px] font-semibold"
                     >
                       <Zap className="h-3 w-3 shrink-0" />
                       <span>{hl}</span>
@@ -407,18 +504,18 @@ const ProductDetail = () => {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-9 w-9 sm:h-10 sm:w-10 rounded-r-none"
+                    className="h-10 w-10 rounded-r-none"
                     onClick={() => setQty(Math.max(1, qty - 1))}
                     disabled={isOutOfStock || qty <= 1}
                     aria-label="Decrease quantity"
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </Button>
-                  <span className="w-10 text-center font-bold text-xs sm:text-sm">{qty}</span>
+                  <span className="w-10 text-center font-bold text-xs sm:text-sm tabular-nums">{qty}</span>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-9 w-9 sm:h-10 sm:w-10 rounded-l-none"
+                    className="h-10 w-10 rounded-l-none"
                     onClick={() => setQty(Math.min(product.stock, qty + 1))}
                     disabled={isOutOfStock || qty >= product.stock}
                     aria-label="Increase quantity"
@@ -431,7 +528,7 @@ const ProductDetail = () => {
                 <div className="flex items-center gap-2.5 flex-1">
                   <Button
                     size="default"
-                    className="flex-1 h-9 sm:h-10 text-xs sm:text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90"
+                    className="flex-1 h-10 text-xs sm:text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90"
                     onClick={handleAddToCart}
                     disabled={isOutOfStock}
                   >
@@ -441,7 +538,7 @@ const ProductDetail = () => {
                   <Button
                     size="default"
                     variant="secondary"
-                    className="flex-1 h-9 sm:h-10 text-xs sm:text-sm font-semibold bg-accent text-accent-foreground hover:bg-accent/90"
+                    className="flex-1 h-10 text-xs sm:text-sm font-semibold bg-foreground text-background hover:bg-foreground/90"
                     onClick={handleBuyNow}
                     disabled={isOutOfStock}
                   >
@@ -455,7 +552,7 @@ const ProductDetail = () => {
             {/* Mobile Trust Perks (compact) */}
             <div className="lg:hidden mt-4 grid grid-cols-1 gap-1.5 rounded-lg border border-border/60 bg-muted/20 p-2.5">
               {[
-                { icon: Truck, text: "Free shipping over ₹999" },
+                { icon: Truck, text: "Free shipping on ₹999+ orders" },
                 { icon: Shield, text: "100% genuine components" },
                 { icon: RotateCcw, text: "7-day return policy" },
               ].map(({ icon: Icon, text }) => (
@@ -474,7 +571,7 @@ const ProductDetail = () => {
             <h2 className="mb-3 font-heading text-base sm:text-xl font-bold text-foreground">
               Technical Specifications
             </h2>
-            <div className="rounded-xl border border-border/70 bg-card overflow-hidden shadow-2xs">
+            <div className="rounded-xl border border-border/70 bg-card overflow-hidden shadow-sm">
               <div className="divide-y divide-border/60">
                 {parsedSpecs.map((spec, idx) => (
                   <div
@@ -505,7 +602,14 @@ const ProductDetail = () => {
                 Related Products
               </h2>
               <Link
-                to={`/products?category=${product.category_id}`}
+                to={(() => {
+                  const categorySlug = product.category_id
+                    ? categories.find((c) => c.id === product.category_id)?.slug
+                    : null;
+                  return categorySlug
+                    ? `/products?category=${encodeURIComponent(categorySlug)}`
+                    : "/products";
+                })()}
                 className="text-xs font-semibold text-primary hover:underline"
               >
                 View Category
@@ -524,13 +628,13 @@ const ProductDetail = () => {
       <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur-md border-t border-border/80 px-3 py-2 shadow-lg flex items-center justify-between gap-2.5 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
         {/* Price summary */}
         <div className="flex flex-col min-w-0">
-          <span className="text-[10px] text-muted-foreground font-medium leading-none">Price</span>
-          <div className="flex items-baseline gap-1 mt-0.5">
+          <span className="text-xs text-muted-foreground font-medium leading-none">Price</span>
+          <div className="flex items-baseline gap-1 mt-0.5 tabular-nums">
             <span className="font-heading text-base font-bold text-foreground">
               {formatINR(product.price * qty)}
             </span>
             {product.original_price && product.original_price > product.price && (
-              <span className="text-[10px] text-muted-foreground line-through">
+              <span className="text-xs text-muted-foreground line-through">
                 {formatINR(product.original_price * qty)}
               </span>
             )}
@@ -538,10 +642,10 @@ const ProductDetail = () => {
         </div>
 
         {/* Action buttons */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <Button
             size="sm"
-            className="h-8.5 px-3 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90"
+            className="h-10 px-3 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90"
             disabled={isOutOfStock}
             onClick={handleAddToCart}
           >
@@ -551,7 +655,7 @@ const ProductDetail = () => {
           <Button
             size="sm"
             variant="secondary"
-            className="h-8.5 px-3 text-xs font-semibold bg-accent text-accent-foreground hover:bg-accent/90"
+            className="h-10 px-3 text-xs font-semibold bg-foreground text-background hover:bg-foreground/90"
             disabled={isOutOfStock}
             onClick={handleBuyNow}
           >

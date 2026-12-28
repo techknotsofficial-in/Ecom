@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 const About = () => {
   return (
     <PageShell
-      badge="About IoT Haven & Volkitz"
+      badge="About Volkitz"
       title="Empowering the Makers of Tomorrow"
       description="We make IoT hardware, development boards, sensors, and robotics components accessible to students, developers, hobbyists, and educators across India."
       category="Company"
@@ -29,7 +29,7 @@ const About = () => {
               Who We Are
             </h2>
             <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-              Volkitz (IoT Haven) is an electronics e-commerce platform dedicated to democratizing embedded systems, IoT prototyping, and hardware learning in India.
+              Volkitz is an electronics e-commerce platform dedicated to democratizing embedded systems, IoT prototyping, and hardware learning in India.
             </p>
             <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
               Whether you are an engineering student building your first microcontroller circuit, a hobbyist automating your home, or a professional engineer prototyping a connected industrial device, finding authentic, tested components with fast dispatch should never be a roadblock.
@@ -45,7 +45,7 @@ const About = () => {
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            <div className="p-4 rounded-xl border border-border/70 bg-card shadow-2xs">
+            <div className="p-4 rounded-xl border border-border/70 bg-card shadow-sm">
               <Cpu className="h-7 w-7 text-primary mb-2.5" />
               <h3 className="font-heading text-sm font-semibold text-foreground mb-1">
                 Development Boards
@@ -55,7 +55,7 @@ const About = () => {
               </p>
             </div>
 
-            <div className="p-4 rounded-xl border border-border/70 bg-card shadow-2xs">
+            <div className="p-4 rounded-xl border border-border/70 bg-card shadow-sm">
               <Radio className="h-7 w-7 text-primary mb-2.5" />
               <h3 className="font-heading text-sm font-semibold text-foreground mb-1">
                 Sensors & Modules
@@ -65,7 +65,7 @@ const About = () => {
               </p>
             </div>
 
-            <div className="p-4 rounded-xl border border-border/70 bg-card shadow-2xs">
+            <div className="p-4 rounded-xl border border-border/70 bg-card shadow-sm">
               <Sparkles className="h-7 w-7 text-primary mb-2.5" />
               <h3 className="font-heading text-sm font-semibold text-foreground mb-1">
                 Robotics & Power
@@ -75,7 +75,7 @@ const About = () => {
               </p>
             </div>
 
-            <div className="p-4 rounded-xl border border-border/70 bg-card shadow-2xs">
+            <div className="p-4 rounded-xl border border-border/70 bg-card shadow-sm">
               <BookOpen className="h-7 w-7 text-primary mb-2.5" />
               <h3 className="font-heading text-sm font-semibold text-foreground mb-1">
                 Learning Kits
@@ -171,7 +171,7 @@ const About = () => {
         {/* Commitment to Quality */}
         <section className="p-6 rounded-xl border border-border/70 bg-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-[hsl(var(--primary-dark))]">
               <ShieldCheck className="h-6 w-6" />
             </div>
             <div>

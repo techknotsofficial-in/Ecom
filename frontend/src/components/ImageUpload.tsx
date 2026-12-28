@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Upload, X, Loader2, ImageIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { handleProductImageError } from "@/lib/imageFallback";
 
 interface ImageUploadProps {
   value: string;
@@ -23,10 +24,12 @@ const ImageUpload = ({ value, onChange, bucket = "product-images", folder = "pro
     // Validate file
     if (!file.type.startsWith("image/")) {
       toast({ title: "Invalid file", description: "Please select an image file.", variant: "destructive" });
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
       toast({ title: "File too large", description: "Image must be under 5MB.", variant: "destructive" });
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
@@ -42,6 +45,7 @@ const ImageUpload = ({ value, onChange, bucket = "product-images", folder = "pro
     if (uploadError) {
       toast({ title: "Upload failed", description: uploadError.message, variant: "destructive" });
       setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
@@ -56,22 +60,58 @@ const ImageUpload = ({ value, onChange, bucket = "product-images", folder = "pro
 
   const handleRemove = () => {
     onChange("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   return (
     <div className="space-y-2">
-      <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleUpload} />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        aria-label="Upload product image file"
+        className="hidden"
+        onChange={handleUpload}
+      />
 
       {value ? (
-        <div className="relative group">
-          <img src={value} alt="Product" className="h-40 w-full rounded-lg border border-border object-cover" />
-          <div className="absolute inset-0 flex items-center justify-center gap-2 rounded-lg bg-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity">
-            <Button size="sm" variant="secondary" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
-              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+        <div className="space-y-2.5">
+          <div className="overflow-hidden rounded-lg border border-border bg-muted/20">
+            <img
+              src={value}
+              alt="Product preview"
+              onError={handleProductImageError}
+              className="h-40 w-full object-cover"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+              aria-label="Replace product image"
+              className="min-h-[40px] gap-1.5"
+            >
+              {uploading ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Upload className="h-4 w-4" aria-hidden="true" />
+              )}
               Replace
             </Button>
-            <Button size="sm" variant="destructive" onClick={handleRemove}>
-              <X className="h-4 w-4" />
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              onClick={handleRemove}
+              disabled={uploading}
+              aria-label="Remove product image"
+              className="min-h-[40px] gap-1.5"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+              Remove
             </Button>
           </div>
         </div>
@@ -80,15 +120,16 @@ const ImageUpload = ({ value, onChange, bucket = "product-images", folder = "pro
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
-          className="flex h-40 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-border bg-muted/30 transition-colors hover:bg-muted/50 hover:border-primary/50"
+          aria-label="Upload product image"
+          className="flex h-40 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-border bg-muted/30 transition-colors hover:border-primary/50 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
         >
           {uploading ? (
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" aria-hidden="true" />
           ) : (
             <>
-              <ImageIcon className="mb-2 h-8 w-8 text-muted-foreground" />
+              <ImageIcon className="mb-2 h-8 w-8 text-muted-foreground" aria-hidden="true" />
               <span className="text-sm text-muted-foreground">Click to upload image</span>
-              <span className="text-xs text-muted-foreground/60">PNG, JPG up to 5MB</span>
+              <span className="text-xs text-muted-foreground">PNG, JPG up to 5MB</span>
             </>
           )}
         </button>

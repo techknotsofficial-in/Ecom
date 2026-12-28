@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Volkitz">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#4c7664" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="13.25" fill="none" stroke="#396050" stroke-width="1.5" />
+  <path
+    d="M36.5 13L18.5 35.5H31L27.5 51L45.5 28.5H33L36.5 13Z"
+    fill="#ffffff"
+    stroke="#ffffff"
+    stroke-width="1.5"
+    stroke-linejoin="round"
+  />
+</svg>

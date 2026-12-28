@@ -31,11 +31,12 @@ export const useFeaturedProducts = () => {
         .order("created_at", { ascending: false })
         .limit(8);
 
-      if (!featuredError && featured && featured.length > 0) {
+      if (featuredError) throw featuredError;
+      if (featured && featured.length > 0) {
         return featured;
       }
 
-      // Fallback: Return active products with discounts or latest additions
+      // Fallback when no products are flagged as featured (only after a successful query)
       const { data, error } = await supabase
         .from("products")
         .select("*")
@@ -90,7 +91,7 @@ export const useRoboticsAndKits = () => {
     queryKey: ["products", "robotics-and-kits"],
     queryFn: async (): Promise<Product[]> => {
       // Query categories for robotics, development boards, motors & starter kits
-      const { data: cats } = await supabase
+      const { data: cats, error: catsError } = await supabase
         .from("categories")
         .select("id, slug")
         .in("slug", [
@@ -101,15 +102,18 @@ export const useRoboticsAndKits = () => {
           "motors-pumps",
         ]);
 
-      const catIds = (cats || []).map((c) => c.id);
+      if (catsError) throw catsError;
 
-      let query = supabase.from("products").select("*").eq("is_active", true);
-
-      if (catIds.length > 0) {
-        query = query.in("category_id", catIds);
+      const catIds = (cats || []).map((c) => c.id).filter(Boolean);
+      if (catIds.length === 0) {
+        return [];
       }
 
-      const { data, error } = await query
+      const { data, error } = await supabase
+        .from("products")
+        .select("*")
+        .eq("is_active", true)
+        .in("category_id", catIds)
         .order("created_at", { ascending: false })
         .limit(8);
 
@@ -127,6 +131,7 @@ export const useProductBySlug = (slug: string) => {
         .from("products")
         .select("*")
         .eq("slug", slug)
+        .eq("is_active", true)
         .maybeSingle();
 
       if (error) throw error;

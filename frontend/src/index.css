@@ -13,43 +13,57 @@
     --popover: 0 0% 100%;
     --popover-foreground: 160 30% 8%;
 
-    --primary: 155 19% 54%;
+    --primary: 155 22% 38%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 155 10% 92%;
     --secondary-foreground: 155 25% 15%;
 
     --muted: 155 8% 93%;
-    --muted-foreground: 155 10% 42%;
+    --muted-foreground: 155 10% 35%;
 
-    --accent: 32 85% 52%;
-    --accent-foreground: 32 95% 8%;
+    --accent: 155 18% 91%;
+    --accent-foreground: 155 34% 13%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 74% 42%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 155 14% 88%;
     --input: 155 14% 88%;
-    --ring: 155 19% 54%;
+    --ring: 155 22% 38%;
 
     --radius: 0.75rem;
 
     --sidebar-background: 150 10% 97%;
     --sidebar-foreground: 160 20% 20%;
-    --sidebar-primary: 155 19% 54%;
+    --sidebar-primary: 155 22% 38%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 155 10% 92%;
     --sidebar-accent-foreground: 160 20% 15%;
     --sidebar-border: 155 14% 88%;
-    --sidebar-ring: 155 19% 54%;
+    --sidebar-ring: 155 22% 38%;
 
     /* Custom tokens */
-    --primary-dark: 155 22% 38%;
+    --brand-sage: 155 19% 54%;
+    --primary-dark: 155 25% 30%;
     --primary-light: 155 25% 85%;
     --surface-elevated: 0 0% 100%;
-    --badge-new: 155 60% 40%;
-    --badge-sale: 0 75% 55%;
+    --badge-new: 155 58% 28%;
+    --badge-sale: 0 74% 42%;
     --badge-course: 220 75% 55%;
+
+    /* Storefront sticky header geometry (Navbar + Marquee) */
+    --navbar-height: 7.0625rem;
+    --marquee-height: 2.5625rem;
+    --storefront-header-offset: 9.625rem;
+  }
+
+  @media (min-width: 768px) {
+    :root {
+      --navbar-height: 3.5625rem;
+      --marquee-height: 2.0625rem;
+      --storefront-header-offset: 5.625rem;
+    }
   }
 
   .dark {
@@ -62,24 +76,41 @@
     --popover: 160 18% 10%;
     --popover-foreground: 150 15% 95%;
 
-    --primary: 155 25% 50%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 155 30% 58%;
+    --primary-foreground: 160 30% 8%;
 
     --secondary: 155 15% 18%;
     --secondary-foreground: 150 15% 90%;
 
     --muted: 155 12% 18%;
-    --muted-foreground: 155 10% 60%;
+    --muted-foreground: 155 12% 68%;
 
-    --accent: 32 80% 50%;
-    --accent-foreground: 32 95% 95%;
+    --accent: 155 16% 18%;
+    --accent-foreground: 150 18% 92%;
 
-    --destructive: 0 62% 30%;
+    --destructive: 0 72% 48%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 155 12% 20%;
     --input: 155 12% 20%;
-    --ring: 155 25% 50%;
+    --ring: 155 30% 58%;
+
+    --sidebar-background: 160 18% 8%;
+    --sidebar-foreground: 150 15% 90%;
+    --sidebar-primary: 155 30% 58%;
+    --sidebar-primary-foreground: 160 30% 8%;
+    --sidebar-accent: 155 15% 18%;
+    --sidebar-accent-foreground: 150 15% 92%;
+    --sidebar-border: 155 12% 20%;
+    --sidebar-ring: 155 30% 58%;
+
+    --brand-sage: 155 19% 54%;
+    --primary-dark: 155 30% 68%;
+    --primary-light: 155 25% 85%;
+    --surface-elevated: 160 18% 12%;
+    --badge-new: 155 58% 28%;
+    --badge-sale: 0 72% 48%;
+    --badge-course: 220 75% 55%;
   }
 }
 
@@ -89,22 +120,32 @@
   }
 
   html {
-    @apply overflow-x-hidden w-full;
+    @apply w-full;
+    overflow-x: clip;
     max-width: 100%;
   }
 
   body {
-    @apply bg-background text-foreground font-body antialiased overflow-x-hidden min-h-screen w-full;
+    @apply bg-background text-foreground font-sans antialiased min-h-screen w-full;
+    line-height: 1.5;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: clip;
     max-width: 100%;
   }
 
   #root {
-    @apply overflow-x-hidden min-h-screen w-full flex flex-col;
+    @apply min-h-screen w-full flex flex-col;
+    overflow-x: clip;
     max-width: 100%;
   }
 
   h1, h2, h3, h4, h5, h6 {
     @apply font-heading;
+    letter-spacing: -0.01em;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -127,5 +168,63 @@
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+
+  .volkitz-marquee-viewport {
+    mask-image: linear-gradient(
+      to right,
+      transparent 0%,
+      black 20px,
+      black calc(100% - 20px),
+      transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0%,
+      black 20px,
+      black calc(100% - 20px),
+      transparent 100%
+    );
+  }
+
+  .volkitz-marquee-track {
+    display: flex;
+    width: max-content;
+    flex-shrink: 0;
+    align-items: center;
+    will-change: transform;
+    animation: volkitz-marquee 32s linear infinite;
+  }
+
+  .volkitz-marquee-region:hover .volkitz-marquee-track,
+  .volkitz-marquee-region:focus-within .volkitz-marquee-track,
+  .volkitz-marquee-region[data-paused="true"] .volkitz-marquee-track {
+    animation-play-state: paused;
+  }
+
+  @keyframes volkitz-marquee {
+    from {
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      transform: translate3d(-100%, 0, 0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .volkitz-marquee-viewport {
+      mask-image: none;
+      -webkit-mask-image: none;
+      overflow-x: auto;
+    }
+
+    .volkitz-marquee-track {
+      animation: none;
+      transform: none;
+    }
+
+    .volkitz-marquee-clone {
+      display: none;
+    }
   }
 }

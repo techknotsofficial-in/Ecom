@@ -6,20 +6,8 @@ import {
   Search,
   SlidersHorizontal,
   RotateCcw,
-  LayoutGrid,
-  Cpu,
-  Activity,
-  Bot,
-  Package,
-  Cog,
-  Tv,
-  BatteryCharging,
-  HardDrive,
-  Layers,
-  Camera,
-  Sparkles,
   CheckCircle2,
-  type LucideIcon,
+  AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,36 +17,38 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
   SheetFooter,
   SheetClose,
 } from "@/components/ui/sheet";
+import CategoryNavScroll from "@/components/CategoryNavScroll";
 import ProductCard from "@/components/ProductCard";
 import TablePagination from "@/components/TablePagination";
 import { useProducts } from "@/hooks/useProducts";
 import { useCategories } from "@/hooks/useCategories";
-import { motion, AnimatePresence } from "framer-motion";
+import { clampPage, parsePageParam } from "@/lib/pagination";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
+
+const KNOWN_CATEGORY_LABELS: Record<string, string> = {
+  "development-boards": "Development Boards",
+  "sensors-acuators": "Sensors & Actuators",
+  "robotics-kits": "Robotics Kits",
+  "iot-starter-kits": "IoT Starter Kits",
+  "motors-pumps": "Motors & Pumps",
+  "motor-drivers": "Motor Drivers",
+  display: "Displays",
+  "power-supply-batteries": "Power & Batteries",
+  "modules-storage": "Modules & Storage",
+  "prototyping-accessories": "Prototyping Accessories",
+  "camera-modules": "Camera Modules",
+  "electronic-components": "Electronic Components",
+};
 
 const PAGE_SIZE = 12;
 type SortOption = "featured" | "price-asc" | "price-desc" | "rating" | "name";
-
-// Distinctive category icons matching homepage design system
-const categoryIconMap: Record<string, { icon: LucideIcon; colorClass: string }> = {
-  "development-boards": { icon: Cpu, colorClass: "text-blue-600 dark:text-blue-400 bg-blue-500/10" },
-  "sensors-acuators": { icon: Activity, colorClass: "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10" },
-  "robotics-kits": { icon: Bot, colorClass: "text-purple-600 dark:text-purple-400 bg-purple-500/10" },
-  "iot-starter-kits": { icon: Package, colorClass: "text-amber-600 dark:text-amber-400 bg-amber-500/10" },
-  "motors-pumps": { icon: Cog, colorClass: "text-cyan-600 dark:text-cyan-400 bg-cyan-500/10" },
-  "motor-drivers": { icon: Cpu, colorClass: "text-indigo-600 dark:text-indigo-400 bg-indigo-500/10" },
-  display: { icon: Tv, colorClass: "text-rose-600 dark:text-rose-400 bg-rose-500/10" },
-  "power-supply-batteries": { icon: BatteryCharging, colorClass: "text-green-600 dark:text-green-400 bg-green-500/10" },
-  "modules-storage": { icon: HardDrive, colorClass: "text-orange-600 dark:text-orange-400 bg-orange-500/10" },
-  "prototyping-accessories": { icon: Layers, colorClass: "text-teal-600 dark:text-teal-400 bg-teal-500/10" },
-  "camera-modules": { icon: Camera, colorClass: "text-pink-600 dark:text-pink-400 bg-pink-500/10" },
-  "electronic-components": { icon: Sparkles, colorClass: "text-violet-600 dark:text-violet-400 bg-violet-500/10" },
-};
 
 const categoryDescriptions: Record<string, string> = {
   all: "Explore our comprehensive collection of IoT hardware, microcontrollers, development boards, and electronic sensors.",
@@ -84,14 +74,27 @@ const Products = () => {
   const searchQuery = searchParams.get("search") || "";
   const sort = (searchParams.get("sort") as SortOption) || "featured";
   const inStockOnly = searchParams.get("in_stock") === "true";
-  const page = Number(searchParams.get("page")) || 1;
+  const rawPageParam = searchParams.get("page");
+  const requestedPage = parsePageParam(rawPageParam);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [localSearch, setLocalSearch] = useState(searchQuery);
 
-  const { data: products = [], isLoading: productsLoading } = useProducts();
-  const { data: categories = [], isLoading: categoriesLoading } = useCategories();
+  const {
+    data: products = [],
+    isLoading: productsLoading,
+    isError: productsError = false,
+    isFetching: productsFetching = false,
+    refetch: refetchProducts,
+  } = useProducts();
+  const {
+    data: categories = [],
+    isLoading: categoriesLoading,
+    isError: categoriesError = false,
+    isFetching: categoriesFetching = false,
+    refetch: refetchCategories,
+  } = useCategories();
 
   // Sync local search when URL changes externally
   useEffect(() => {
@@ -167,12 +170,32 @@ const Products = () => {
     }
   }, [activeCategory, searchQuery, inStockOnly, sort, products, categories]);
 
-  const totalPages = Math.ceil(filtered.length / PAGE_SIZE) || 1;
+  const { safePage: page, totalPages, startIndex, endIndex } = useMemo(
+    () => clampPage(requestedPage, filtered.length, PAGE_SIZE),
+    [requestedPage, filtered.length]
+  );
 
   const paginatedProducts = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
-    return filtered.slice(start, start + PAGE_SIZE);
-  }, [filtered, page]);
+    return filtered.slice(startIndex, endIndex);
+  }, [filtered, startIndex, endIndex]);
+
+  // Normalize invalid or out-of-range ?page= params once catalog finishes loading
+  const isCatalogSettled = !productsLoading && !categoriesLoading && !productsError;
+  useEffect(() => {
+    if (!isCatalogSettled || rawPageParam === null) return;
+    const expectedParam = page > 1 ? String(page) : null;
+    const isAlreadyCanonical =
+      (rawPageParam === "1" && page === 1) || rawPageParam === expectedParam;
+    if (isAlreadyCanonical) return;
+
+    const next = new URLSearchParams(searchParams);
+    if (expectedParam) {
+      next.set("page", expectedParam);
+    } else {
+      next.delete("page");
+    }
+    setSearchParams(next, { replace: true });
+  }, [isCatalogSettled, rawPageParam, page, searchParams, setSearchParams]);
 
   // Navigation and filter handlers
   const handlePageChange = (newPage: number) => {
@@ -262,7 +285,7 @@ const Products = () => {
       ? "Robotics & Starter Kits"
       : activeCategory === "courses"
       ? "Courses & Workshops"
-      : currentCategoryObj?.name || "Products";
+      : currentCategoryObj?.name || KNOWN_CATEGORY_LABELS[activeCategory] || "Products";
 
   if (searchQuery) {
     activeCategoryName = `Search results for "${searchQuery}"`;
@@ -280,95 +303,20 @@ const Products = () => {
   const isLoading = productsLoading || categoriesLoading;
 
   return (
-    <main className="py-3 sm:py-6 w-full overflow-x-hidden min-h-[calc(100vh-4rem)]">
-      {/* 1. Horizontal Category Navigation Bar with Icons (Homepage Consistency) */}
-      <nav
-        aria-label="Category navigation"
-        className="w-full bg-card/95 backdrop-blur-sm border-b border-border/60 shadow-2xs mb-4 sm:mb-6"
-      >
-        <div className="container px-2 sm:px-4">
-          <div className="flex items-center gap-1.5 sm:gap-3 overflow-x-auto no-scrollbar py-2 sm:py-2.5 scroll-smooth overscroll-x-contain">
-            {/* All Products Option */}
-            <button
-              type="button"
-              onClick={() => setCategory("all")}
-              className={cn(
-                "group flex flex-col items-center gap-1 shrink-0 px-2 py-1 rounded-lg transition-colors min-w-[62px] sm:min-w-[70px]",
-                activeCategory === "all" ? "text-primary" : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <div
-                className={cn(
-                  "flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full transition-all group-hover:scale-105 shadow-2xs",
-                  activeCategory === "all"
-                    ? "bg-primary text-primary-foreground font-semibold shadow-xs"
-                    : "bg-muted/70 text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary"
-                )}
-              >
-                <LayoutGrid className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
-              </div>
-              <span
-                className={cn(
-                  "text-[10px] sm:text-[11px] font-medium tracking-tight text-center leading-tight truncate max-w-[64px]",
-                  activeCategory === "all" && "font-bold text-primary"
-                )}
-              >
-                All
-              </span>
-            </button>
+    <main className="pb-6 w-full overflow-x-clip min-h-[calc(100vh-4rem)]">
+      {/* 1. Shared Horizontal Category Navigation Bar */}
+      <CategoryNavScroll />
 
-            {/* Database Categories */}
-            {categories.map((cat) => {
-              const config = categoryIconMap[cat.slug] || { icon: Package, colorClass: "" };
-              const Icon = config.icon;
-              const isActive = activeCategory === cat.slug;
-
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setCategory(cat.slug)}
-                  className={cn(
-                    "group flex flex-col items-center gap-1 shrink-0 px-1.5 py-1 rounded-lg transition-colors min-w-[64px] sm:min-w-[74px]",
-                    isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <div
-                    className={cn(
-                      "flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full transition-all group-hover:scale-105 shadow-2xs",
-                      isActive
-                        ? "bg-primary text-primary-foreground font-semibold shadow-xs"
-                        : "bg-muted/70 text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary"
-                    )}
-                  >
-                    <Icon className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
-                  </div>
-                  <span
-                    className={cn(
-                      "text-[10px] sm:text-[11px] font-medium tracking-tight text-center leading-tight line-clamp-1 max-w-[68px] sm:max-w-[76px]",
-                      isActive && "font-bold text-primary"
-                    )}
-                    title={cat.name}
-                  >
-                    {cat.name.replace(" & ", "/")}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </nav>
-
-      <div className="container px-2 sm:px-4 max-w-7xl">
+      <div className="container pt-3 sm:pt-6 px-2 sm:px-4 max-w-7xl">
         {/* 2. Compact Catalog Header */}
-        <div className="mb-3 sm:mb-4 bg-card rounded-xl sm:rounded-2xl border border-border/80 p-3.5 sm:p-5 shadow-2xs">
+        <div className="mb-3 sm:mb-4 bg-card rounded-xl sm:rounded-2xl border border-border/80 p-3.5 sm:p-5 shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="font-heading text-lg sm:text-2xl font-bold tracking-tight text-foreground truncate">
+                <h1 className="font-heading text-lg sm:text-xl font-semibold tracking-[-0.01em] text-foreground truncate">
                   {activeCategoryName}
                 </h1>
-                <span className="rounded-full bg-primary/10 text-primary font-semibold text-xs px-2.5 py-0.5 shrink-0">
+                <span className="rounded-full bg-primary/10 text-[hsl(var(--primary-dark))] font-semibold text-xs px-2.5 py-0.5 shrink-0">
                   {filtered.length} {filtered.length === 1 ? "Product" : "Products"}
                 </span>
               </div>
@@ -382,22 +330,23 @@ const Products = () => {
             {/* Catalog Search & Actions */}
             <div className="flex items-center gap-2 shrink-0">
               <form onSubmit={handleSearchSubmit} className="relative flex-1 sm:w-64">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" aria-hidden="true" />
                 <Input
                   type="search"
+                  aria-label="Filter within catalog"
                   placeholder="Filter within catalog..."
                   value={localSearch}
                   onChange={(e) => setLocalSearch(e.target.value)}
-                  className="pl-8 pr-8 h-8.5 sm:h-9 text-xs bg-muted/40 border-border/80 rounded-lg w-full"
+                  className="pl-9 pr-10 h-10 text-sm sm:text-xs bg-muted/40 border-border/80 rounded-lg w-full"
                 />
                 {localSearch && (
                   <button
                     type="button"
                     onClick={clearSearch}
                     aria-label="Clear search query"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )}
               </form>
@@ -407,46 +356,46 @@ const Products = () => {
           {/* Active Filter Chips Row */}
           {activeFiltersCount > 0 && (
             <div className="mt-3 pt-3 border-t border-border/60 flex items-center gap-1.5 flex-wrap text-xs">
-              <span className="text-muted-foreground text-[11px] font-medium mr-1">Active filters:</span>
+              <span className="text-muted-foreground text-xs font-medium mr-1">Active filters:</span>
 
               {activeCategory !== "all" && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary font-medium px-2.5 py-0.5 text-[11px]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-[hsl(var(--primary-dark))] font-medium pl-2.5 pr-1 py-0.5 text-xs">
                   <span>{activeCategoryName}</span>
                   <button
                     type="button"
                     onClick={() => setCategory("all")}
-                    className="hover:opacity-75"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label="Remove category filter"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </span>
               )}
 
               {inStockOnly && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium px-2.5 py-0.5 text-[11px]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium pl-2.5 pr-1 py-0.5 text-xs">
                   <span>In Stock Only</span>
                   <button
                     type="button"
                     onClick={toggleInStockOnly}
-                    className="hover:opacity-75"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-emerald-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label="Remove in-stock filter"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </span>
               )}
 
               {searchQuery && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-accent/20 text-accent-foreground font-medium px-2.5 py-0.5 text-[11px]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-secondary border border-border text-secondary-foreground font-medium pl-2.5 pr-1 py-0.5 text-xs">
                   <span>"{searchQuery}"</span>
                   <button
                     type="button"
                     onClick={clearSearch}
-                    className="hover:opacity-75"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label="Remove search filter"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </span>
               )}
@@ -455,9 +404,9 @@ const Products = () => {
                 variant="ghost"
                 size="sm"
                 onClick={resetAllFilters}
-                className="h-6 px-2 text-[11px] text-muted-foreground hover:text-destructive transition-colors ml-auto"
+                className="h-8 px-2.5 text-xs text-muted-foreground hover:text-destructive transition-colors ml-auto"
               >
-                <RotateCcw className="h-3 w-3 mr-1" />
+                <RotateCcw className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
                 Clear all
               </Button>
             </div>
@@ -473,12 +422,12 @@ const Products = () => {
               variant="outline"
               size="sm"
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="hidden lg:inline-flex h-8 px-2.5 text-xs font-semibold gap-1.5"
+              className="hidden lg:inline-flex h-10 px-3 text-xs font-semibold gap-1.5"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
+              <SlidersHorizontal className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               <span>{isSidebarOpen ? "Hide Filters" : "Show Filters"}</span>
               {activeFiltersCount > 0 && (
-                <span className="h-4 w-4 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center">
+                <span className="h-5 min-w-[20px] px-1 rounded-full bg-primary text-primary-foreground text-xs font-semibold flex items-center justify-center">
                   {activeFiltersCount}
                 </span>
               )}
@@ -489,12 +438,12 @@ const Products = () => {
               variant="outline"
               size="sm"
               onClick={() => setIsMobileFilterOpen(true)}
-              className="lg:hidden h-8 px-2.5 text-xs font-semibold gap-1.5"
+              className="lg:hidden h-10 px-3 text-xs font-semibold gap-1.5"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
+              <SlidersHorizontal className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               <span>Filters</span>
               {activeFiltersCount > 0 && (
-                <span className="h-4 w-4 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center">
+                <span className="h-5 min-w-[20px] px-1 rounded-full bg-primary text-primary-foreground text-xs font-semibold flex items-center justify-center">
                   {activeFiltersCount}
                 </span>
               )}
@@ -505,7 +454,7 @@ const Products = () => {
               type="button"
               onClick={toggleInStockOnly}
               className={cn(
-                "hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border text-xs font-medium transition-colors",
+                "hidden sm:inline-flex items-center gap-1.5 h-10 px-3 rounded-md border text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 inStockOnly
                   ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300 font-semibold"
                   : "bg-muted/40 border-border/80 text-muted-foreground hover:text-foreground"
@@ -513,26 +462,27 @@ const Products = () => {
             >
               <CheckCircle2
                 className={cn("h-3.5 w-3.5", inStockOnly ? "text-emerald-600" : "text-muted-foreground")}
+                aria-hidden="true"
               />
               <span>In Stock Only</span>
             </button>
           </div>
 
-          {/* Right: Showing Products Counter & Sort Dropdown */}
+          {/* Right: Showing Products Counter & Sort Dropdown (hidden on lg+ when sidebar is open to avoid duplication) */}
           <div className="flex items-center gap-2 sm:gap-3">
-            <span className="text-[11px] sm:text-xs text-muted-foreground font-medium hidden sm:inline">
+            <span className="text-xs text-muted-foreground font-medium hidden sm:inline">
               Showing{" "}
               <strong>
-                {filtered.length > 0 ? (page - 1) * PAGE_SIZE + 1 : 0}–
-                {Math.min(page * PAGE_SIZE, filtered.length)}
+                {filtered.length > 0 ? startIndex + 1 : 0}–
+                {Math.min(endIndex, filtered.length)}
               </strong>{" "}
               of {filtered.length}
             </span>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className={cn("flex items-center gap-1.5 shrink-0", isSidebarOpen && "lg:hidden")}>
               <span className="hidden md:inline text-xs text-muted-foreground font-medium">Sort:</span>
               <Select value={sort} onValueChange={(v) => handleSortChange(v as SortOption)}>
-                <SelectTrigger className="w-[125px] sm:w-[155px] h-8 text-xs font-medium bg-background">
+                <SelectTrigger aria-label="Sort products" className="w-[140px] sm:w-[165px] h-10 text-xs font-medium bg-background">
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>
                 <SelectContent align="end">
@@ -551,18 +501,18 @@ const Products = () => {
         <div className="flex gap-4 sm:gap-5 items-start">
           {/* Desktop Left Filter Sidebar (Flipkart / Amazon style) */}
           {isSidebarOpen && (
-            <aside className="hidden lg:block w-60 xl:w-64 shrink-0 space-y-4 sticky top-28">
+            <aside className="hidden lg:block w-60 xl:w-64 shrink-0 space-y-4 sticky top-[calc(var(--storefront-header-offset)+1rem)]">
               {/* Category Filter Card */}
-              <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
+              <div className="rounded-xl border border-border/80 bg-card p-4 shadow-sm">
                 <div className="flex items-center justify-between mb-3 pb-2 border-b border-border/60">
-                  <h3 className="font-heading text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  <h2 className="font-heading text-sm font-semibold text-foreground">
                     Categories
-                  </h3>
+                  </h2>
                   {activeCategory !== "all" && (
                     <button
                       type="button"
                       onClick={() => setCategory("all")}
-                      className="text-[11px] text-primary hover:underline font-semibold"
+                      className="text-xs text-primary hover:underline font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                     >
                       Clear
                     </button>
@@ -573,15 +523,16 @@ const Products = () => {
                   <button
                     type="button"
                     onClick={() => setCategory("all")}
+                    aria-current={activeCategory === "all" ? "true" : undefined}
                     className={cn(
-                      "w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left",
+                      "w-full min-h-[36px] flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       activeCategory === "all"
-                        ? "bg-primary/10 text-primary font-bold"
+                        ? "bg-primary/10 text-[hsl(var(--primary-dark))] font-bold"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground"
                     )}
                   >
                     <span>All Products</span>
-                    <span className="text-[10px] text-muted-foreground bg-muted/60 px-1.5 py-0.5 rounded-full">
+                    <span className="text-xs text-muted-foreground bg-muted/60 px-1.5 py-0.5 rounded-full tabular-nums">
                       {products.length}
                     </span>
                   </button>
@@ -594,15 +545,16 @@ const Products = () => {
                         key={cat.id}
                         type="button"
                         onClick={() => setCategory(cat.slug)}
+                        aria-current={isActive ? "true" : undefined}
                         className={cn(
-                          "w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left",
+                          "w-full min-h-[36px] flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           isActive
-                            ? "bg-primary/10 text-primary font-bold"
+                            ? "bg-primary/10 text-[hsl(var(--primary-dark))] font-bold"
                             : "text-muted-foreground hover:bg-muted hover:text-foreground"
                         )}
                       >
                         <span className="truncate pr-2">{cat.name}</span>
-                        <span className="text-[10px] text-muted-foreground bg-muted/60 px-1.5 py-0.5 rounded-full shrink-0">
+                        <span className="text-xs text-muted-foreground bg-muted/60 px-1.5 py-0.5 rounded-full shrink-0 tabular-nums">
                           {count}
                         </span>
                       </button>
@@ -612,24 +564,24 @@ const Products = () => {
               </div>
 
               {/* Availability Filter Card */}
-              <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-                <h3 className="font-heading text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3 pb-2 border-b border-border/60">
+              <div className="rounded-xl border border-border/80 bg-card p-4 shadow-sm">
+                <h2 className="font-heading text-sm font-semibold text-foreground mb-3 pb-2 border-b border-border/60">
                   Availability
-                </h3>
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-foreground font-medium select-none">
+                </h2>
+                <label className="flex min-h-[36px] items-center gap-2 cursor-pointer text-xs text-foreground font-medium select-none">
                   <Checkbox checked={inStockOnly} onCheckedChange={toggleInStockOnly} />
                   <span>In Stock Only</span>
-                  <span className="text-[10px] text-muted-foreground ml-auto bg-muted/60 px-1.5 py-0.5 rounded-full">
+                  <span className="text-xs text-muted-foreground ml-auto bg-muted/60 px-1.5 py-0.5 rounded-full tabular-nums">
                     {inStockCount}
                   </span>
                 </label>
               </div>
 
               {/* Sorting Filter Card */}
-              <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-                <h3 className="font-heading text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3 pb-2 border-b border-border/60">
+              <div className="rounded-xl border border-border/80 bg-card p-4 shadow-sm">
+                <h2 className="font-heading text-sm font-semibold text-foreground mb-3 pb-2 border-b border-border/60">
                   Sort Order
-                </h3>
+                </h2>
                 <div className="space-y-1">
                   {[
                     { id: "featured", label: "Featured" },
@@ -642,15 +594,16 @@ const Products = () => {
                       key={s.id}
                       type="button"
                       onClick={() => handleSortChange(s.id as SortOption)}
+                      aria-current={sort === s.id ? "true" : undefined}
                       className={cn(
-                        "w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left",
+                        "w-full min-h-[36px] flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         sort === s.id
-                          ? "bg-primary/10 text-primary font-bold"
+                          ? "bg-primary/10 text-[hsl(var(--primary-dark))] font-bold"
                           : "text-muted-foreground hover:bg-muted hover:text-foreground"
                       )}
                     >
                       <span>{s.label}</span>
-                      {sort === s.id && <CheckCircle2 className="h-3.5 w-3.5 text-primary" />}
+                      {sort === s.id && <CheckCircle2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />}
                     </button>
                   ))}
                 </div>
@@ -659,7 +612,29 @@ const Products = () => {
           )}
 
           {/* Main Product Grid Area */}
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 space-y-3">
+            {categoriesError && !productsError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs sm:text-sm text-amber-800 dark:text-amber-300"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Categories could not be loaded. Showing available products.</span>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void refetchCategories?.()}
+                  disabled={categoriesFetching}
+                  className="h-9 text-xs shrink-0 text-foreground"
+                >
+                  {categoriesFetching ? "Retrying..." : "Retry"}
+                </Button>
+              </div>
+            )}
+
             {isLoading ? (
               <div
                 className={cn(
@@ -684,6 +659,34 @@ const Products = () => {
                   </div>
                 ))}
               </div>
+            ) : productsError ? (
+              <div
+                role="alert"
+                className="py-14 md:py-20 text-center rounded-xl border border-destructive/30 bg-card p-6 shadow-sm"
+              >
+                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+                  <AlertCircle className="h-7 w-7" aria-hidden="true" />
+                </div>
+                <h2 className="mb-2 font-heading text-lg sm:text-xl font-bold text-foreground">
+                  Unable to load products
+                </h2>
+                <p className="mx-auto mb-6 max-w-sm text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                  We couldn't fetch the catalog right now. Please check your connection and try again.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    void refetchProducts?.();
+                    if (categoriesError) void refetchCategories?.();
+                  }}
+                  disabled={productsFetching}
+                  className="h-10 gap-1.5 text-xs font-semibold"
+                >
+                  <RotateCcw className={cn("h-3.5 w-3.5", productsFetching && "animate-spin")} aria-hidden="true" />
+                  <span>{productsFetching ? "Retrying..." : "Retry"}</span>
+                </Button>
+              </div>
             ) : filtered.length > 0 ? (
               <>
                 <motion.div
@@ -705,7 +708,7 @@ const Products = () => {
 
                 {/* Pagination (Preserved from Phase 3D) */}
                 <div className="mt-6 sm:mt-8 pt-4 border-t border-border/60 flex flex-col sm:flex-row items-center justify-between gap-3">
-                  <p className="text-xs text-muted-foreground order-2 sm:order-1">
+                  <p className="text-xs text-muted-foreground order-2 sm:order-1" aria-live="polite">
                     Page {page} of {totalPages} ({filtered.length} total products)
                   </p>
                   <div className="order-1 sm:order-2">
@@ -713,6 +716,7 @@ const Products = () => {
                       currentPage={page}
                       totalPages={totalPages}
                       onPageChange={handlePageChange}
+                      announcePage={false}
                     />
                   </div>
                 </div>
@@ -726,8 +730,8 @@ const Products = () => {
                 <p className="mx-auto mb-6 max-w-sm text-xs sm:text-sm text-muted-foreground">
                   We couldn't find any products matching your current filters or search term.
                 </p>
-                <Button variant="outline" size="sm" onClick={resetAllFilters} className="text-xs font-semibold">
-                  <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                <Button variant="outline" size="sm" onClick={resetAllFilters} className="h-10 text-xs font-semibold">
+                  <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
                   Reset all filters
                 </Button>
               </div>
@@ -740,23 +744,26 @@ const Products = () => {
       <Sheet open={isMobileFilterOpen} onOpenChange={setIsMobileFilterOpen}>
         <SheetContent side="right" className="w-[85vw] max-w-[340px] p-4 flex flex-col justify-between">
           <div>
-            <SheetHeader className="mb-4 pb-2 border-b border-border/60 text-left">
+            <SheetHeader className="mb-4 pb-2 pr-10 border-b border-border/60 text-left">
               <SheetTitle className="font-heading text-base font-bold flex items-center gap-2">
-                <SlidersHorizontal className="h-4 w-4 text-primary" />
+                <SlidersHorizontal className="h-4 w-4 text-primary" aria-hidden="true" />
                 <span>Filters & Sorting</span>
               </SheetTitle>
+              <SheetDescription className="sr-only">
+                Filter products by availability or category and change sort order.
+              </SheetDescription>
             </SheetHeader>
 
             <div className="space-y-4 max-h-[calc(100vh-180px)] overflow-y-auto no-scrollbar pr-1">
               {/* Availability Filter */}
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                <h3 className="text-xs font-semibold text-muted-foreground mb-2">
                   Availability
-                </h4>
-                <label className="flex items-center gap-2.5 p-2 rounded-lg bg-muted/40 cursor-pointer text-xs font-medium">
+                </h3>
+                <label className="flex min-h-[44px] items-center gap-2.5 px-2.5 py-2 rounded-lg bg-muted/40 cursor-pointer text-xs font-medium">
                   <Checkbox checked={inStockOnly} onCheckedChange={toggleInStockOnly} />
                   <span>In Stock Only</span>
-                  <span className="text-[10px] text-muted-foreground ml-auto bg-muted px-1.5 py-0.5 rounded-full">
+                  <span className="text-xs text-muted-foreground ml-auto bg-muted px-2 py-0.5 rounded-full tabular-nums">
                     {inStockCount}
                   </span>
                 </label>
@@ -764,26 +771,27 @@ const Products = () => {
 
               {/* Categories */}
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                <h3 className="text-xs font-semibold text-muted-foreground mb-2">
                   Categories
-                </h4>
+                </h3>
                 <div className="space-y-1">
                   <button
                     type="button"
                     onClick={() => {
                       setCategory("all");
                     }}
+                    aria-current={activeCategory === "all" ? "true" : undefined}
                     className={cn(
-                      "w-full flex items-center justify-between p-2 rounded-lg text-xs font-medium text-left transition-colors",
+                      "w-full min-h-[40px] flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       activeCategory === "all"
-                        ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                        ? "bg-primary text-primary-foreground font-bold shadow-sm"
                         : "bg-muted/40 text-foreground hover:bg-muted"
                     )}
                   >
                     <span>All Products</span>
                     <span
                       className={cn(
-                        "text-[10px] px-1.5 py-0.5 rounded-full",
+                        "text-xs px-2 py-0.5 rounded-full tabular-nums",
                         activeCategory === "all" ? "bg-primary-foreground/20 text-white" : "bg-muted text-muted-foreground"
                       )}
                     >
@@ -801,17 +809,18 @@ const Products = () => {
                         onClick={() => {
                           setCategory(cat.slug);
                         }}
+                        aria-current={isActive ? "true" : undefined}
                         className={cn(
-                          "w-full flex items-center justify-between p-2 rounded-lg text-xs font-medium text-left transition-colors",
+                          "w-full min-h-[40px] flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           isActive
-                            ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                            ? "bg-primary text-primary-foreground font-bold shadow-sm"
                             : "bg-muted/40 text-foreground hover:bg-muted"
                         )}
                       >
                         <span className="truncate pr-2">{cat.name}</span>
                         <span
                           className={cn(
-                            "text-[10px] px-1.5 py-0.5 rounded-full shrink-0",
+                            "text-xs px-2 py-0.5 rounded-full shrink-0 tabular-nums",
                             isActive ? "bg-primary-foreground/20 text-white" : "bg-muted text-muted-foreground"
                           )}
                         >
@@ -825,9 +834,9 @@ const Products = () => {
 
               {/* Sort Selection */}
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                  Sort By
-                </h4>
+                <h3 className="text-xs font-semibold text-muted-foreground mb-2">
+                  Sort by
+                </h3>
                 <div className="space-y-1">
                   {[
                     { id: "featured", label: "Featured" },
@@ -840,15 +849,16 @@ const Products = () => {
                       key={s.id}
                       type="button"
                       onClick={() => handleSortChange(s.id as SortOption)}
+                      aria-current={sort === s.id ? "true" : undefined}
                       className={cn(
-                        "w-full flex items-center justify-between p-2 rounded-lg text-xs font-medium text-left transition-colors",
+                        "w-full min-h-[40px] flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         sort === s.id
-                          ? "bg-primary text-primary-foreground font-bold shadow-2xs"
+                          ? "bg-primary text-primary-foreground font-bold shadow-sm"
                           : "bg-muted/40 text-foreground hover:bg-muted"
                       )}
                     >
                       <span>{s.label}</span>
-                      {sort === s.id && <CheckCircle2 className="h-3.5 w-3.5 text-white" />}
+                      {sort === s.id && <CheckCircle2 className="h-3.5 w-3.5 text-white" aria-hidden="true" />}
                     </button>
                   ))}
                 </div>
@@ -861,12 +871,12 @@ const Products = () => {
               variant="outline"
               size="sm"
               onClick={resetAllFilters}
-              className="flex-1 text-xs font-semibold"
+              className="flex-1 h-10 text-xs font-semibold"
             >
               Reset All
             </Button>
             <SheetClose asChild>
-              <Button size="sm" className="flex-1 text-xs font-semibold">
+              <Button size="sm" className="flex-1 h-10 text-xs font-semibold">
                 Apply Filters
               </Button>
             </SheetClose>

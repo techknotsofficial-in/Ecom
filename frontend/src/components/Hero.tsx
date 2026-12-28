@@ -31,10 +31,10 @@ const Hero = () => {
             className="mb-4 sm:mb-6 inline-flex max-w-full items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium text-primary-light backdrop-blur-sm"
           >
             <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-            <span className="truncate">New: Embedded Systems Masterclass — 30% Off</span>
+            <span className="truncate">Explore Our Latest IoT Kits &amp; Hardware</span>
           </motion.div>
 
-          <h1 className="mb-4 sm:mb-6 font-heading text-3xl sm:text-5xl lg:text-6xl font-bold leading-tight tracking-tight text-white">
+          <h1 className="mb-4 sm:mb-6 font-heading text-3xl sm:text-4xl lg:text-5xl font-bold leading-tight tracking-[-0.015em] text-white">
             Build the Future with{" "}
             <span className="text-primary-light">IoT Components</span>
           </h1>

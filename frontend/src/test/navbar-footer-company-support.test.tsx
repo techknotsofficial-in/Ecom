@@ -122,32 +122,22 @@ describe("Company Pages Content & Functionality", () => {
     expect(screen.getByText(/educators & labs/i)).toBeInTheDocument();
   });
 
-  it("renders Contact Us page with contact details and interactive form", () => {
+  it("renders Contact Us page with truthful direct support channels and no fake form", () => {
     renderWithProviders(<Contact />);
     expect(screen.getByText("support@volkitz.in")).toBeInTheDocument();
     expect(screen.getByText("+91 9176747268")).toBeInTheDocument();
-    expect(screen.getByLabelText(/full name/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/email address/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/message/i)).toBeInTheDocument();
-  });
-
-  it("allows submitting Contact Us form with client feedback", () => {
-    renderWithProviders(<Contact />);
-    fireEvent.change(screen.getByLabelText(/full name/i), {
-      target: { value: "Test User" },
-    });
-    fireEvent.change(screen.getByLabelText(/email address/i), {
-      target: { value: "test@example.com" },
-    });
-    fireEvent.change(screen.getByLabelText(/message/i), {
-      target: { value: "Hello, testing support inquiry" },
-    });
-
-    const submitBtn = screen.getByRole("button", { name: /submit message/i });
-    fireEvent.click(submitBtn);
-
-    // Verify submit button shows pending or completes
-    expect(submitBtn).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /email support@volkitz\.in/i })).toHaveAttribute(
+      "href",
+      "mailto:support@volkitz.in"
+    );
+    expect(screen.getByRole("link", { name: /call \+91 91767 47268/i })).toHaveAttribute(
+      "href",
+      "tel:+919176747268"
+    );
+    expect(
+      screen.getByText(/online contact form submissions are currently unavailable/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /submit message/i })).not.toBeInTheDocument();
   });
 
   it("renders Careers page with honest 'No Active Openings' status", () => {

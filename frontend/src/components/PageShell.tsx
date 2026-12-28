@@ -37,7 +37,7 @@ export const PageShell = ({
           {/* Breadcrumbs */}
           <nav
             aria-label="Breadcrumb"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground mb-4 sm:mb-6 overflow-x-auto whitespace-nowrap scrollbar-none"
+            className="flex items-center gap-1.5 text-xs text-muted-foreground mb-4 sm:mb-6 overflow-x-auto whitespace-nowrap no-scrollbar"
           >
             <Link
               to="/"
@@ -56,11 +56,11 @@ export const PageShell = ({
           {/* Heading Section */}
           <div className="max-w-3xl">
             {badge && (
-              <span className="inline-block px-2.5 py-0.5 mb-3 text-xs font-semibold rounded-full bg-primary/10 text-primary border border-primary/20">
+              <span className="inline-block px-2.5 py-0.5 mb-3 text-xs font-semibold rounded-full bg-primary/10 text-[hsl(var(--primary-dark))] border border-primary/20">
                 {badge}
               </span>
             )}
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-heading font-bold text-foreground tracking-tight mb-3">
+            <h1 className="text-2xl sm:text-[1.75rem] md:text-3xl font-heading font-semibold text-foreground tracking-[-0.015em] mb-3">
               {title}
             </h1>
             <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
@@ -69,7 +69,7 @@ export const PageShell = ({
           </div>
 
           {/* Quick Sub-navigation Bar */}
-          <div className="mt-6 pt-4 border-t border-border/40 flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 scrollbar-none">
+          <div className="mt-6 pt-4 border-t border-border/40 flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 no-scrollbar">
             {navItems.map((item) => (
               <Link
                 key={item.to}

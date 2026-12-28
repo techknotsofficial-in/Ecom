@@ -1,5 +1,5 @@
 import PageShell from "@/components/PageShell";
-import { Briefcase, Mail, CheckCircle2, Heart } from "lucide-react";
+import { Briefcase, Mail, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const Careers = () => {

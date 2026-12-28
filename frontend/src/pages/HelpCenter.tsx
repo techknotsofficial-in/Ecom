@@ -20,7 +20,7 @@ const supportCategories = [
     title: "Orders & Tracking",
     description: "Track shipment progress, view order history, or understand order status updates.",
     links: [
-      { label: "View My Orders", to: "/dashboard" },
+      { label: "View My Orders", to: "/dashboard?tab=orders" },
       { label: "Track Shipment via Shiprocket", to: "/faqs#tracking" },
       { label: "Cancellation Guidelines", to: "/faqs#cancellation" },
     ],
@@ -28,7 +28,7 @@ const supportCategories = [
   {
     icon: CreditCard,
     title: "Payments & Billing",
-    description: "Information about UPI, Card payments, Net Banking, COD, and invoices.",
+    description: "Information about UPI, Card payments, Cash on Delivery (COD), and invoices.",
     links: [
       { label: "Accepted Payment Modes", to: "/faqs#payments" },
       { label: "Razorpay Security Information", to: "/faqs#security" },
@@ -38,7 +38,7 @@ const supportCategories = [
   {
     icon: Truck,
     title: "Shipping & Delivery",
-    description: "Delivery timelines, flat shipping rates, and free shipping on orders over ₹999.",
+    description: "Delivery timelines, flat shipping rates, and free shipping on orders of ₹999 and above.",
     links: [
       { label: "Read Shipping Policy", to: "/shipping" },
       { label: "Delivery Timelines & Pincodes", to: "/shipping#timelines" },
@@ -133,10 +133,10 @@ const HelpCenter = () => {
               return (
                 <div
                   key={cat.title}
-                  className="p-6 rounded-xl border border-border/70 bg-card flex flex-col justify-between hover:border-primary/40 transition-colors shadow-2xs"
+                  className="p-6 rounded-xl border border-border/70 bg-card flex flex-col justify-between hover:border-primary/40 transition-colors shadow-sm"
                 >
                   <div>
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary mb-3.5">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-[hsl(var(--primary-dark))] mb-3.5">
                       <Icon className="h-5 w-5" />
                     </div>
                     <h3 className="font-heading text-base font-semibold text-foreground mb-1.5">
